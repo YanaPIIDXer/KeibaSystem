@@ -47,14 +47,15 @@ const fetchHorseData = async (id: string, retry: number = 3) => {
     const results = response.data.data.results.reverse();
     const score = results.map((x, i) => {
       if (i >= 3) { return 0; }
+
       const horses = x.horses;
       horses.sort((x, y) => x.last3Falong < y.last3Falong ? 1 : -1);
       const self = horses.find(x => x.id === id)!;
       const lastPosition = self.positions.slice(-1)[0];
-      const falongScore = (horses.length - lastPosition + 1) * (horses.findIndex(x => x.id === id) + 1) * (horses.length - self.rank + 1);
-      const hanaScore = lastPosition === 1 ? 5 : 0;
-      const score = falongScore + hanaScore;
-      return score;
+      const falongRank = horses.findIndex(x => x.id === id) + 1;
+      const result = horses.sort((x, y) => x.rank < y.rank ? 1 : -1).findIndex(x => x.id === id) + 1;
+      const calc = (x: number, y: number) => ((horses.length - x) / (horses.length - 1)) * y;
+      return calc(result, 30) + calc(falongRank, 20) + calc(lastPosition, 10);
     });
     return Math.floor(score.reduce((p, c) => p + c, 0) / score.length);
   } catch (e) {
