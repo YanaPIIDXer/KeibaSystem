@@ -2,7 +2,7 @@
 import { computed, ref, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
 import axios from 'axios';
-import type { RaceDetailResponse } from 'common/network/Scrape';
+import { type HorseDataResponse, type RaceDetailResponse } from 'common/network/Scrape';
 import type { RaceDetail } from 'common/entity/RaceData';
 import { convertGroundName } from '@/util/ground';
 
@@ -32,6 +32,7 @@ const route = useRoute();
 const id = route.params.id as string;
 const isLoading = ref(false);
 const raceData = ref<RaceDetail | null>(null);
+const scores = ref<number[]>([]);
 const sortKey = ref<keyof typeof sortOptions>('no');
 const sortedHorses = computed(() => {
   const { getValue } = sortOptions[sortKey.value];
@@ -40,11 +41,42 @@ const sortedHorses = computed(() => {
   );
 });
 
+const fetchHorseData = async (id: string, retry: number = 3) => {
+  try {
+    const response = await axios.get<HorseDataResponse>(`http://localhost:3000/horse/${id}`);
+    const results = response.data.data.results.reverse();
+    const score = results.map((x, i) => {
+      if (i >= 3) { return 0; }
+      const horses = x.horses;
+      horses.sort((x, y) => x.last3Falong < y.last3Falong ? 1 : -1);
+      const self = horses.find(x => x.id === id)!;
+      const lastPosition = self.positions.slice(-1)[0];
+      const falongScore = (horses.length - lastPosition + 1) * (horses.findIndex(x => x.id === id) + 1) * (horses.length - self.rank + 1);
+      const hanaScore = lastPosition === 1 ? 5 : 0;
+      const score = falongScore + hanaScore;
+      return score;
+    });
+    return Math.floor(score.reduce((p, c) => p + c, 0) / score.length);
+  } catch (e) {
+    if (retry > 0) {
+      return fetchHorseData(id, retry - 1);
+    } else {
+      console.error(e);
+      return -1;
+    }
+  }
+};
+
 onMounted(async () => {
   try {
     isLoading.value = true;
     const response = await axios.get<RaceDetailResponse>(`http://localhost:3000/race/${id}`);
     raceData.value = response.data.detail;
+    scores.value.splice(0);
+    for (let i = 0; i < raceData.value.horses.length; i++) {
+      const horse = raceData.value.horses[i];
+      // scores.value.push(await fetchHorseData(horse.id));
+    }
   } catch (e) {
     console.error(e);
     alert('エラー');
@@ -92,14 +124,16 @@ onMounted(async () => {
                 <th scope="col">馬名</th>
                 <th scope="col">騎手</th>
                 <th scope="col" class="odds">単勝オッズ</th>
+                <th scope="col">スコア</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="horse in sortedHorses" :key="horse.id || horse.no">
+              <tr v-for="(horse, i) in sortedHorses" :key="horse.id || horse.no">
                 <td>{{ horse.no > 0 ? horse.no : '—' }}</td>
                 <th scope="row"><RouterLink :to="`/horse/${horse.id}`">{{ horse.name }}</RouterLink></th>
                 <td>{{ horse.jockey || '—' }}</td>
                 <td class="odds">{{ horse.odds > 0 ? horse.odds.toFixed(1) : '—' }}</td>
+                <td>{{ scores[i] ?? '計算中' }}</td>
               </tr>
             </tbody>
           </table>
