@@ -8,7 +8,7 @@ export class Waiter {
     this.isWaiting = true;
     setTimeout(() => {
       this.isWaiting = false;
-    }, 2000);
+    }, 5000);
   }
 
   wait (): Promise<void> {

@@ -69,7 +69,7 @@ export async function fetchHtml(
     }
 
     // ブラウザ終了後にバックオフ
-    const delay = 500 * 2 ** (attempt - 1);
+    const delay = 1000 * 2 ** (attempt - 1);
 
     await new Promise<void>((resolve) => {
       setTimeout(resolve, delay);
