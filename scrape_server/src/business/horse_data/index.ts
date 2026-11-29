@@ -36,7 +36,7 @@ export class HorseData {
 
 export async function fetchHorseData (horseId: string): Promise<HorseDataResponse> {  
   const data = await HorseData.generate(horseId);
-  const races = await Promise.all(data.raceidList.map(id => RaceResultData.generate(id)));
+  const races = await Promise.all(data.raceidList.reverse().splice(0, 3).reverse().map(id => RaceResultData.generate(id)));
   return {
     data: {
       name: data.name,
