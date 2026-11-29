@@ -57,7 +57,7 @@ const fetchHorseScore = async (id: string, retry: number = 3) => {
       const self = horses.find(x => x.id === id)!;
       const lastPosition = self.positions.slice(-1)[0];
       const falongRank = horses.findIndex(x => x.id === id) + 1;
-      const result = horses.sort((x, y) => x.rank > y.rank ? 1 : -1).findIndex(x => x.id === id) + 1;
+      const result = self.rank;
       const calc = (x: number, y: number) => {
         const n = Math.max(horses.length, 4);
         y = Math.max(y, 4);
