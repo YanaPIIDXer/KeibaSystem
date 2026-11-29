@@ -47,43 +47,130 @@ const sortedHorses = computed(() => {
   );
 });
 
-const fetchHorseScore = async (id: string, retry: number = 3) => {
+const normalizeRank = (
+  rank: number,
+  count: number
+): number => {
+  const n = Math.max(count, 4);
+
+  return Math.max(
+    0,
+    Math.min(100, ((n - rank) / (n - 1)) * 100)
+  );
+};
+
+const aggregateScore = (
+  scores: number[],
+  decay = 0.8
+): number => {
+  if (!scores.length) return 0;
+
+  const max = Math.max(...scores);
+
+  const average =
+    scores.reduce((sum, score) => sum + score, 0) /
+    scores.length;
+
+  const weights = scores.map((_, i) => decay ** i);
+
+  const weightedAverage =
+    scores.reduce(
+      (sum, score, i) => sum + score * weights[i],
+      0
+    ) /
+    weights.reduce((sum, weight) => sum + weight, 0);
+
+  return Math.round(
+    max * 0.25 +
+    average * 0.25 +
+    weightedAverage * 0.5
+  );
+};
+
+const fetchHorseScore = async (
+  id: string,
+  retry: number = 3
+): Promise<ScoreData> => {
   try {
-    const response = await axios.get<HorseDataResponse>(`http://localhost:3000/horse/${id}`);
-    const results = response.data.data.results.reverse();
-    const score = results.map((x, i) => {
-      const horses = x.horses;
-      horses.sort((x, y) => x.last3Falong > y.last3Falong ? 1 : -1);
-      const self = horses.find(x => x.id === id)!;
-      const lastPosition = self.positions.slice(-1)[0];
-      const falongRank = horses.findIndex(x => x.id === id) + 1;
-      const result = self.rank;
-      const calc = (x: number, y: number) => {
-        const n = Math.max(horses.length, 4);
-        y = Math.max(y, 4);
-        return Math.floor(((n - x) / (n - 1)) * y);
-      };
-      const s: ScoreData = {
-        result: calc(result, 100),
-        falong: calc(falongRank, 100),
-        position: calc(lastPosition, 100),
-      };
-      return s;
-    });
-    const s: ScoreData = { result: 0, falong: 0, position: 0 };
-    for (const sc of score) {
-      s.result = Math.max(s.result, sc.result);
-      s.falong = Math.max(s.falong, sc.falong);
-      s.position = Math.max(s.position, sc.position);
+    const { data } = await axios.get<HorseDataResponse>(
+      `http://localhost:3000/horse/${id}`
+    );
+
+    const results = data.data.results.slice(0, 5);
+
+    const scores: Record<keyof ScoreData, number[]> = {
+      result: [],
+      falong: [],
+      position: [],
+    };
+
+    for (const { horses } of results) {
+      const self = horses.find(h => h.id === id);
+
+      if (!self) continue;
+
+      const count = horses.length;
+      const lastPosition = self.positions?.slice(-1)[0];
+
+      if (Number.isFinite(self.rank) && self.rank > 0) {
+        scores.result.push(
+          normalizeRank(self.rank, count)
+        );
+      }
+
+      const validHorses = horses.filter(
+        h => Number.isFinite(h.last3Falong) &&
+             h.last3Falong > 0
+      );
+
+      if (
+        Number.isFinite(self.last3Falong) &&
+        self.last3Falong > 0
+      ) {
+        const falongRank =
+          validHorses.filter(
+            h => h.last3Falong < self.last3Falong
+          ).length + 1;
+
+        scores.falong.push(
+          normalizeRank(falongRank, validHorses.length)
+        );
+      }
+
+      if (
+        lastPosition !== undefined &&
+        Number.isFinite(lastPosition) &&
+        lastPosition > 0
+      ) {
+        scores.position.push(
+          normalizeRank(lastPosition, count)
+        );
+      }
     }
-    return s;
+
+    return {
+      result: aggregateScore(scores.result),
+      falong: aggregateScore(scores.falong),
+      position: aggregateScore(scores.position),
+    };
   } catch (e) {
-    if (retry > 0) {
+    const retryable =
+      axios.isAxiosError(e) &&
+      (
+        !e.response ||
+        e.response.status === 429 ||
+        e.response.status >= 500
+      );
+
+    if (retry > 0 && retryable) {
+      await new Promise(resolve => setTimeout(resolve, 500));
+
       return fetchHorseScore(id, retry - 1);
-    } else {
-      console.error(e);
-      return { result: 0, falong: 0, position: 0 };
     }
+
+    console.error(e);
+
+    return { result: 0, falong: 0, position: 0 };
   }
 };
 
