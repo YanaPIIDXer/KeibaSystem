@@ -18,7 +18,9 @@ async function fetchAndCacheHtml(url: URL, cachePath: string, waitForSelector?: 
   await waiter.wait();
   const html = await fetchHtml(url.href, waitForSelector);
   await waiter.start();
-  await writeCachedHtml(cachePath, html);
+  if (useCache) {
+    await writeCachedHtml(cachePath, html);    
+  }
   return html;
 }
 
