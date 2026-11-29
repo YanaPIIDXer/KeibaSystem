@@ -76,7 +76,7 @@ onMounted(async () => {
     scores.value.splice(0);
     for (let i = 0; i < raceData.value.horses.length; i++) {
       const horse = raceData.value.horses[i];
-      // scores.value.push(await fetchHorseData(horse.id));
+      scores.value.push(await fetchHorseData(horse.id));
     }
   } catch (e) {
     console.error(e);
