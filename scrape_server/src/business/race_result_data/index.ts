@@ -67,6 +67,7 @@ export class RaceResultData {
     const $ = await fetchHtml({
       url: `https://db.netkeiba.com/race/${id}`,
       waitForSelector: '.race_table_01',
+      useCache: true,
     });
     return new RaceResultData($, id);
   }
