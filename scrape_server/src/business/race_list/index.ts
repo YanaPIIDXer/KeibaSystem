@@ -41,6 +41,7 @@ class RaceListData {
     const $ = await fetchHtml({
       url: `https://race.netkeiba.com/top/race_list.html?kaisai_date=${date}`,
       waitForSelector: '#RaceTopRace',
+      useCache: true,
     });
     return new RaceListData($);
   }

@@ -45,6 +45,7 @@ export class RaceDetailData {
     const $ = await fetchHtml({
       url: `https://race.netkeiba.com/race/shutuba.html?race_id=${id}`,
       waitForSelector: '.Shutuba_Table',
+      useCache: true,
     });
     return new RaceDetailData($);
   }

@@ -8,6 +8,7 @@ export class HorseData {
     const $ = await fetchHtml({
       url: `https://db.netkeiba.com/horse/${id}`,
       waitForSelector: '#horse_results_box',
+      useCache: true,
     });
     return new HorseData($, id);
   }
