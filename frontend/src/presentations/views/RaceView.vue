@@ -65,7 +65,7 @@ const fetchHorseData = async (id: string, retry: number = 3) => {
       const s = resultScore + falongScore + positionScore;
       return s;
     });
-    return Math.floor(score.reduce((p, c) => p + c, 0) / score.length);
+    return Math.floor(score.reduce((p, c) => Math.max(p, c), 0) / score.length);
   } catch (e) {
     if (retry > 0) {
       return fetchHorseData(id, retry - 1);
