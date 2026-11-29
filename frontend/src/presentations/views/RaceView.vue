@@ -28,11 +28,17 @@ function compareAscending(first: number, second: number): number {
   return firstValue < secondValue ? -1 : 1;
 }
 
+interface ScoreData {
+  result: number;
+  falong: number;
+  position: number;
+}
+
 const route = useRoute();
 const id = route.params.id as string;
 const isLoading = ref(false);
 const raceData = ref<RaceDetail | null>(null);
-const scores = ref<number[]>([]);
+const scores = ref<ScoreData[]>([]);
 const sortKey = ref<keyof typeof sortOptions>('no');
 const sortedHorses = computed(() => {
   const { getValue } = sortOptions[sortKey.value];
@@ -41,13 +47,11 @@ const sortedHorses = computed(() => {
   );
 });
 
-const fetchHorseData = async (id: string, retry: number = 3) => {
+const fetchHorseScore = async (id: string, retry: number = 3) => {
   try {
     const response = await axios.get<HorseDataResponse>(`http://localhost:3000/horse/${id}`);
     const results = response.data.data.results.reverse();
     const score = results.map((x, i) => {
-      if (i >= 3) { return 0; }
-
       const horses = x.horses;
       horses.sort((x, y) => x.last3Falong > y.last3Falong ? 1 : -1);
       const self = horses.find(x => x.id === id)!;
@@ -57,21 +61,28 @@ const fetchHorseData = async (id: string, retry: number = 3) => {
       const calc = (x: number, y: number) => {
         const n = Math.max(horses.length, 4);
         y = Math.max(y, 4);
-        return ((n - x) / (n - 1)) * y;
+        return Math.floor(((n - x) / (n - 1)) * y);
       };
-      const resultScore = calc(result, 30);
-      const falongScore = calc(falongRank, 20);
-      const positionScore = calc(lastPosition, 10);
-      const s = resultScore + falongScore + positionScore;
+      const s: ScoreData = {
+        result: calc(result, 100),
+        falong: calc(falongRank, 100),
+        position: calc(lastPosition, 100),
+      };
       return s;
     });
-    return Math.floor(score.reduce((p, c) => Math.max(p, c), 0) / score.length);
+    const s: ScoreData = { result: 0, falong: 0, position: 0 };
+    for (const sc of score) {
+      s.result = Math.max(s.result, sc.result);
+      s.falong = Math.max(s.falong, sc.falong);
+      s.position = Math.max(s.position, sc.position);
+    }
+    return s;
   } catch (e) {
     if (retry > 0) {
-      return fetchHorseData(id, retry - 1);
+      return fetchHorseScore(id, retry - 1);
     } else {
       console.error(e);
-      return -1;
+      return { result: 0, falong: 0, position: 0 };
     }
   }
 };
@@ -84,7 +95,8 @@ onMounted(async () => {
     scores.value.splice(0);
     for (let i = 0; i < raceData.value.horses.length; i++) {
       const horse = raceData.value.horses[i];
-      scores.value.push(await fetchHorseData(horse.id));
+      const s = await fetchHorseScore(horse.id);
+      scores.value.push(s);
     }
   } catch (e) {
     console.error(e);
@@ -133,7 +145,9 @@ onMounted(async () => {
                 <th scope="col">馬名</th>
                 <th scope="col">騎手</th>
                 <th scope="col" class="odds">単勝オッズ</th>
-                <th scope="col">スコア</th>
+                <th scope="col">着順スコア</th>
+                <th scope="col">上がりスコア</th>
+                <th scope="col">位置取りスコア</th>
               </tr>
             </thead>
             <tbody>
@@ -142,7 +156,9 @@ onMounted(async () => {
                 <th scope="row"><RouterLink :to="`/horse/${horse.id}`">{{ horse.name }}</RouterLink></th>
                 <td>{{ horse.jockey || '—' }}</td>
                 <td class="odds">{{ horse.odds > 0 ? horse.odds.toFixed(1) : '—' }}</td>
-                <td>{{ scores[i] ?? '計算中' }}</td>
+                <td>{{ scores[i]?.result ?? '計算中' }}</td>
+                <td>{{ scores[i]?.falong ?? '計算中' }}</td>
+                <td>{{ scores[i]?.position ?? '計算中' }}</td>
               </tr>
             </tbody>
           </table>
